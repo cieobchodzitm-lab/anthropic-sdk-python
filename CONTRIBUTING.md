@@ -87,13 +87,26 @@ $ pip install ./path-to-wheel-file.whl
 
 Most tests require you to [set up a mock server](https://github.com/stoplightio/prism) against the OpenAPI spec to run the tests.
 
+You will need Node.js and npm installed. The recommended way to install Node.js is via [nvm (Node Version Manager)](https://github.com/nvm-sh/nvm):
+
 ```sh
-# you will need npm installed
-$ npx prism mock path/to/your/openapi.yml
+# Install nvm
+curl -o- https://raw.githubusercontent.com/nvm-sh/nvm/v0.40.4/install.sh | bash
+
+# Install the latest LTS release of Node.js
+nvm install --lts
 ```
+
+Once Node.js and npm are installed, run the tests using the test script, which automatically starts the mock server:
 
 ```sh
 $ ./scripts/test
+```
+
+To start the mock server manually:
+
+```sh
+$ npm exec --package=@stainless-api/prism-cli@5.15.0 -- prism mock path/to/your/openapi.yml
 ```
 
 ## Linting and formatting
