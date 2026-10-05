@@ -1,7 +1,6 @@
 from __future__ import annotations
 
 import os
-import inspect
 from typing import Any, Set, TypeVar, cast
 
 import httpx
@@ -9,8 +8,9 @@ import pytest
 from respx import MockRouter
 
 from anthropic import Stream, Anthropic, AsyncStream, AsyncAnthropic
+from anthropic._utils import assert_signatures_in_sync
 from anthropic._compat import PYDANTIC_V1
-from anthropic.lib.streaming import MessageStreamEvent
+from anthropic.lib.streaming import ParsedMessageStreamEvent
 from anthropic.types.message import Message
 from anthropic.resources.messages import DEPRECATED_MODELS
 from anthropic.lib.streaming._messages import TRACKS_TOOL_INPUT
@@ -26,7 +26,7 @@ async_client = AsyncAnthropic(base_url=base_url, api_key=api_key, _strict_respon
 _T = TypeVar("_T")
 
 
-def assert_basic_response(events: list[MessageStreamEvent], message: Message) -> None:
+def assert_basic_response(events: list[ParsedMessageStreamEvent[None]], message: Message) -> None:
     assert message.id == "msg_4QpJur2dWWDjF6C758FbBw5vm12BaVipnK"
     assert message.model == "claude-3-opus-latest"
     assert message.role == "assistant"
@@ -53,7 +53,7 @@ def assert_basic_response(events: list[MessageStreamEvent], message: Message) ->
     ]
 
 
-def assert_tool_use_response(events: list[MessageStreamEvent], message: Message) -> None:
+def assert_tool_use_response(events: list[ParsedMessageStreamEvent[None]], message: Message) -> None:
     assert message.id == "msg_019Q1hrJbZG26Fb9BQhrkHEr"
     assert message.model == "claude-sonnet-4-20250514"
     assert message.role == "assistant"
@@ -103,6 +103,14 @@ def assert_tool_use_response(events: list[MessageStreamEvent], message: Message)
         "content_block_stop",
         "message_delta",
     ]
+
+
+def assert_refusal_response(message: Message) -> None:
+    assert message.stop_reason == "refusal"
+    assert message.stop_details is not None
+    assert message.stop_details.type == "refusal"
+    assert message.stop_details.category == "cyber"
+    assert message.stop_details.explanation == "This request was refused due to policy."
 
 
 class TestSyncMessages:
@@ -178,12 +186,25 @@ class TestSyncMessages:
                     "content": "Say hello there!",
                 }
             ],
-            model="claude-sonnet-4-20250514",
+            model="claude-sonnet-4-5",
         ) as stream:
             with pytest.warns(DeprecationWarning):
                 assert isinstance(cast(Any, stream), Stream)
 
             assert_tool_use_response([event for event in stream], stream.get_final_message())
+
+    @pytest.mark.respx(base_url=base_url)
+    def test_refusal_stop_details_propagated(self, respx_mock: MockRouter) -> None:
+        respx_mock.post("/v1/messages").mock(
+            return_value=httpx.Response(200, content=get_response("refusal_response.txt"))
+        )
+
+        with sync_client.messages.stream(
+            max_tokens=1024,
+            messages=[{"role": "user", "content": "Say hello there!"}],
+            model="claude-opus-4-7",
+        ) as stream:
+            assert_refusal_response(stream.get_final_message())
 
 
 class TestAsyncMessages:
@@ -263,44 +284,36 @@ class TestAsyncMessages:
                     "content": "Say hello there!",
                 }
             ],
-            model="claude-sonnet-4-20250514",
+            model="claude-sonnet-4-5",
         ) as stream:
             with pytest.warns(DeprecationWarning):
                 assert isinstance(cast(Any, stream), AsyncStream)
 
             assert_tool_use_response([event async for event in stream], await stream.get_final_message())
 
+    @pytest.mark.asyncio
+    @pytest.mark.respx(base_url=base_url)
+    async def test_refusal_stop_details_propagated(self, respx_mock: MockRouter) -> None:
+        respx_mock.post("/v1/messages").mock(
+            return_value=httpx.Response(200, content=to_async_iter(get_response("refusal_response.txt")))
+        )
+
+        async with async_client.messages.stream(
+            max_tokens=1024,
+            messages=[{"role": "user", "content": "Say hello there!"}],
+            model="claude-opus-4-7",
+        ) as stream:
+            assert_refusal_response(await stream.get_final_message())
+
 
 @pytest.mark.parametrize("sync", [True, False], ids=["sync", "async"])
 def test_stream_method_definition_in_sync(sync: bool) -> None:
     client: Anthropic | AsyncAnthropic = sync_client if sync else async_client
-
-    sig = inspect.signature(client.messages.stream)
-    generated_sig = inspect.signature(client.messages.create)
-
-    errors: list[str] = []
-
-    for name, generated_param in generated_sig.parameters.items():
-        if name == "stream":
-            # intentionally excluded
-            continue
-
-        custom_param = sig.parameters.get(name)
-        if not custom_param:
-            errors.append(f"the `{name}` param is missing")
-            continue
-
-        if custom_param.annotation != generated_param.annotation:
-            errors.append(
-                f"types for the `{name}` param are do not match; generated={repr(generated_param.annotation)} custom={repr(custom_param.annotation)}"
-            )
-            continue
-
-    if errors:
-        raise AssertionError(
-            f"{len(errors)} errors encountered with the {'sync' if sync else 'async'} client `messages.stream()` method:\n\n"
-            + "\n\n".join(errors)
-        )
+    assert_signatures_in_sync(
+        client.messages.create,
+        client.messages.stream,
+        exclude_params={"stream"},
+    )
 
 
 # go through all the ContentBlock types to make sure the type alias is up to date

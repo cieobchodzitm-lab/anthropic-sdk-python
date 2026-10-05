@@ -2,7 +2,6 @@ from __future__ import annotations
 
 import os
 import json
-import inspect
 from typing import Any, Set, Dict, TypeVar, cast
 from unittest import TestCase
 
@@ -11,9 +10,10 @@ import pytest
 from respx import MockRouter
 
 from anthropic import Anthropic, AsyncAnthropic
+from anthropic._utils import assert_overloads_in_sync, assert_signatures_in_sync
 from anthropic._compat import PYDANTIC_V1
 from anthropic.types.beta.beta_message import BetaMessage
-from anthropic.lib.streaming._beta_types import BetaMessageStreamEvent
+from anthropic.lib.streaming._beta_types import BetaCompactionEvent, ParsedBetaMessageStreamEvent
 from anthropic.resources.messages.messages import DEPRECATED_MODELS
 from anthropic.lib.streaming._beta_messages import TRACKS_TOOL_INPUT, BetaMessageStream, BetaAsyncMessageStream
 
@@ -61,6 +61,7 @@ EXPECTED_TOOL_USE_MESSAGE = {
         {"type": "text", "text": "I'll check the current weather in Paris for you."},
         {
             "type": "tool_use",
+            "caller": {"type": "direct"},
             "id": "toolu_01NRLabsLyVHZPKxbKvkfSMn",
             "name": "get_weather",
             "input": {"location": "Paris"},
@@ -159,6 +160,36 @@ EXPECTED_INCOMPLETE_EVENT_TYPES = [
     "message_delta",
 ]
 
+EXPECTED_COMPACTION_MESSAGE = {
+    "id": "msg_01CompactionEncryptedContent01",
+    "model": "claude-opus-4-7",
+    "role": "assistant",
+    "stop_reason": "end_turn",
+    "type": "message",
+    "content": [
+        {
+            "type": "compaction",
+            "content": "Earlier conversation summarized.",
+            "encrypted_content": "EpwBCioIDxgCEAEYASJALd_opaque_compaction_payload",
+        },
+        {"type": "text", "text": "Hello there!"},
+    ],
+    "usage": {"input_tokens": 30, "output_tokens": 8},
+}
+
+EXPECTED_COMPACTION_EVENT_TYPES = [
+    "message_start",
+    "content_block_start",
+    "content_block_delta",
+    "compaction",
+    "content_block_stop",
+    "content_block_start",
+    "content_block_delta",
+    "text",
+    "content_block_stop",
+    "message_delta",
+]
+
 
 def assert_message_matches(message: BetaMessage, expected: Dict[str, Any]) -> None:
     actual_message_json = message.model_dump_json(
@@ -170,19 +201,71 @@ def assert_message_matches(message: BetaMessage, expected: Dict[str, Any]) -> No
     test_case.assertEqual(expected, json.loads(actual_message_json))
 
 
-def assert_basic_response(events: list[BetaMessageStreamEvent], message: BetaMessage) -> None:
+def assert_basic_response(events: list[ParsedBetaMessageStreamEvent], message: BetaMessage) -> None:
     assert_message_matches(message, EXPECTED_BASIC_MESSAGE)
     assert [e.type for e in events] == EXPECTED_BASIC_EVENT_TYPES
 
 
-def assert_tool_use_response(events: list[BetaMessageStreamEvent], message: BetaMessage) -> None:
+def assert_tool_use_response(events: list[ParsedBetaMessageStreamEvent], message: BetaMessage) -> None:
     assert_message_matches(message, EXPECTED_TOOL_USE_MESSAGE)
     assert [e.type for e in events] == EXPECTED_TOOL_USE_EVENT_TYPES
 
 
-def assert_incomplete_partial_input_response(events: list[BetaMessageStreamEvent], message: BetaMessage) -> None:
+def assert_incomplete_partial_input_response(events: list[ParsedBetaMessageStreamEvent], message: BetaMessage) -> None:
     assert_message_matches(message, EXPECTED_INCOMPLETE_MESSAGE)
     assert [e.type for e in events] == EXPECTED_INCOMPLETE_EVENT_TYPES
+
+
+def assert_compaction_response(events: list[ParsedBetaMessageStreamEvent], message: BetaMessage) -> None:
+    assert_message_matches(message, EXPECTED_COMPACTION_MESSAGE)
+    assert [e.type for e in events] == EXPECTED_COMPACTION_EVENT_TYPES
+
+    # the emitted compaction event must carry encrypted_content, not just the accumulated block
+    compaction_events = [e for e in events if isinstance(e, BetaCompactionEvent)]
+    assert len(compaction_events) == 1
+    assert compaction_events[0].encrypted_content == "EpwBCioIDxgCEAEYASJALd_opaque_compaction_payload"
+
+
+def assert_refusal_response(message: BetaMessage) -> None:
+    assert message.stop_reason == "refusal"
+    assert message.stop_details is not None
+    assert message.stop_details.type == "refusal"
+    assert message.stop_details.category == "cyber"
+    assert message.stop_details.explanation == "This request was refused due to policy."
+
+
+EXPECTED_FALLBACK_EVENT_TYPES = [
+    "message_start",
+    "content_block_start",
+    "content_block_stop",
+    "content_block_start",
+    "content_block_delta",
+    "text",
+    "content_block_stop",
+    "message_delta",
+]
+
+
+def assert_fallback_response(events: list[ParsedBetaMessageStreamEvent], message: BetaMessage) -> None:
+    assert [e.type for e in events] == EXPECTED_FALLBACK_EVENT_TYPES
+
+    # `message_start` carried the declined model; the accumulated message must
+    # be relabeled to the serving model from the fallback block
+    assert message.model == "claude-sonnet-4-5"
+
+    assert message.content[0].type == "fallback"
+
+    text_block = message.content[1]
+    assert text_block.type == "text"
+    assert text_block.text == "Hello there!"
+
+
+def assert_fallback_credit_response(message: BetaMessage) -> None:
+    # `message_delta` carried `usage.fallback_credit`; the accumulated final
+    # message must surface it rather than dropping it
+    assert message.usage.fallback_credit is not None
+    assert message.usage.fallback_credit.status.type == "redeemed"
+    assert message.usage.output_tokens == 8
 
 
 class TestSyncMessages:
@@ -220,7 +303,7 @@ class TestSyncMessages:
                     "content": "Say hello there!",
                 }
             ],
-            model="claude-sonnet-4-20250514",
+            model="claude-sonnet-4-5",
         ) as stream:
             assert isinstance(cast(Any, stream), BetaMessageStream)
 
@@ -263,6 +346,62 @@ class TestSyncMessages:
                     # Consume the stream to ensure the warning is triggered
                     stream.until_done()
 
+    @pytest.mark.respx(base_url=base_url)
+    def test_refusal_stop_details_propagated(self, respx_mock: MockRouter) -> None:
+        respx_mock.post("/v1/messages").mock(
+            return_value=httpx.Response(200, content=get_response("refusal_response.txt"))
+        )
+
+        with sync_client.beta.messages.stream(
+            max_tokens=1024,
+            messages=[{"role": "user", "content": "Say hello there!"}],
+            model="claude-opus-4-7",
+        ) as stream:
+            assert_refusal_response(stream.get_final_message())
+
+    @pytest.mark.respx(base_url=base_url)
+    def test_compaction(self, respx_mock: MockRouter) -> None:
+        respx_mock.post("/v1/messages").mock(
+            return_value=httpx.Response(200, content=get_response("compaction_response.txt"))
+        )
+
+        with sync_client.beta.messages.stream(
+            max_tokens=1024,
+            messages=[{"role": "user", "content": "Say hello there!"}],
+            model="claude-opus-4-7",
+        ) as stream:
+            assert isinstance(cast(Any, stream), BetaMessageStream)
+
+            assert_compaction_response([event for event in stream], stream.get_final_message())
+
+    @pytest.mark.respx(base_url=base_url)
+    def test_fallback_relabels_model(self, respx_mock: MockRouter) -> None:
+        respx_mock.post("/v1/messages").mock(
+            return_value=httpx.Response(200, content=get_response("fallback_response.txt"))
+        )
+
+        with sync_client.beta.messages.stream(
+            max_tokens=1024,
+            messages=[{"role": "user", "content": "Say hello there!"}],
+            model="claude-opus-4-7",
+        ) as stream:
+            assert isinstance(cast(Any, stream), BetaMessageStream)
+
+            assert_fallback_response([event for event in stream], stream.get_final_message())
+
+    @pytest.mark.respx(base_url=base_url)
+    def test_fallback_credit_usage_propagated(self, respx_mock: MockRouter) -> None:
+        respx_mock.post("/v1/messages").mock(
+            return_value=httpx.Response(200, content=get_response("fallback_credit_response.txt"))
+        )
+
+        with sync_client.beta.messages.stream(
+            max_tokens=1024,
+            messages=[{"role": "user", "content": "Say hello there!"}],
+            model="claude-sonnet-4-5",
+        ) as stream:
+            assert_fallback_credit_response(stream.get_final_message())
+
 
 class TestAsyncMessages:
     @pytest.mark.asyncio
@@ -280,7 +419,7 @@ class TestAsyncMessages:
                     "content": "Say hello there!",
                 }
             ],
-            model="claude-opus-4-0",
+            model="claude-opus-4-5",
         ) as stream:
             assert isinstance(cast(Any, stream), BetaAsyncMessageStream)
 
@@ -340,7 +479,7 @@ class TestAsyncMessages:
                     "content": "Say hello there!",
                 }
             ],
-            model="claude-sonnet-4-20250514",
+            model="claude-sonnet-4-5",
         ) as stream:
             assert isinstance(cast(Any, stream), BetaAsyncMessageStream)
 
@@ -363,7 +502,7 @@ class TestAsyncMessages:
                     "content": "Say hello there!",
                 }
             ],
-            model="claude-sonnet-4-20250514",
+            model="claude-sonnet-4-5",
         ) as stream:
             assert isinstance(cast(Any, stream), BetaAsyncMessageStream)
 
@@ -371,37 +510,95 @@ class TestAsyncMessages:
                 [event async for event in stream], await stream.get_final_message()
             )
 
+    @pytest.mark.asyncio
+    @pytest.mark.respx(base_url=base_url)
+    async def test_refusal_stop_details_propagated(self, respx_mock: MockRouter) -> None:
+        respx_mock.post("/v1/messages").mock(
+            return_value=httpx.Response(200, content=to_async_iter(get_response("refusal_response.txt")))
+        )
+
+        async with async_client.beta.messages.stream(
+            max_tokens=1024,
+            messages=[{"role": "user", "content": "Say hello there!"}],
+            model="claude-opus-4-7",
+        ) as stream:
+            assert_refusal_response(await stream.get_final_message())
+
+    @pytest.mark.asyncio
+    @pytest.mark.respx(base_url=base_url)
+    async def test_compaction(self, respx_mock: MockRouter) -> None:
+        respx_mock.post("/v1/messages").mock(
+            return_value=httpx.Response(200, content=to_async_iter(get_response("compaction_response.txt")))
+        )
+
+        async with async_client.beta.messages.stream(
+            max_tokens=1024,
+            messages=[{"role": "user", "content": "Say hello there!"}],
+            model="claude-opus-4-7",
+        ) as stream:
+            assert isinstance(cast(Any, stream), BetaAsyncMessageStream)
+
+            assert_compaction_response([event async for event in stream], await stream.get_final_message())
+
+    @pytest.mark.asyncio
+    @pytest.mark.respx(base_url=base_url)
+    async def test_fallback_relabels_model(self, respx_mock: MockRouter) -> None:
+        respx_mock.post("/v1/messages").mock(
+            return_value=httpx.Response(200, content=to_async_iter(get_response("fallback_response.txt")))
+        )
+
+        async with async_client.beta.messages.stream(
+            max_tokens=1024,
+            messages=[{"role": "user", "content": "Say hello there!"}],
+            model="claude-opus-4-7",
+        ) as stream:
+            assert isinstance(cast(Any, stream), BetaAsyncMessageStream)
+
+            assert_fallback_response([event async for event in stream], await stream.get_final_message())
+
+    @pytest.mark.asyncio
+    @pytest.mark.respx(base_url=base_url)
+    async def test_fallback_credit_usage_propagated(self, respx_mock: MockRouter) -> None:
+        respx_mock.post("/v1/messages").mock(
+            return_value=httpx.Response(200, content=to_async_iter(get_response("fallback_credit_response.txt")))
+        )
+
+        async with async_client.beta.messages.stream(
+            max_tokens=1024,
+            messages=[{"role": "user", "content": "Say hello there!"}],
+            model="claude-sonnet-4-5",
+        ) as stream:
+            assert_fallback_credit_response(await stream.get_final_message())
+
 
 @pytest.mark.parametrize("sync", [True, False], ids=["sync", "async"])
 def test_stream_method_definition_in_sync(sync: bool) -> None:
     client: Anthropic | AsyncAnthropic = sync_client if sync else async_client
+    assert_signatures_in_sync(
+        client.beta.messages.create,
+        client.beta.messages.stream,
+        exclude_params={"stream", "output_format"},
+    )
 
-    sig = inspect.signature(client.beta.messages.stream)
-    generated_sig = inspect.signature(client.beta.messages.create)
 
-    errors: list[str] = []
+@pytest.mark.parametrize("sync", [True, False], ids=["sync", "async"])
+def test_parse_method_definition_in_sync(sync: bool) -> None:
+    client: Anthropic | AsyncAnthropic = sync_client if sync else async_client
+    assert_signatures_in_sync(
+        client.beta.messages.create,
+        client.beta.messages.parse,
+        exclude_params={"stream", "output_format"},
+    )
 
-    for name, generated_param in generated_sig.parameters.items():
-        if name == "stream":
-            # intentionally excluded
-            continue
 
-        custom_param = sig.parameters.get(name)
-        if not custom_param:
-            errors.append(f"the `{name}` param is missing")
-            continue
-
-        if custom_param.annotation != generated_param.annotation:
-            errors.append(
-                f"types for the `{name}` param are do not match; generated={repr(generated_param.annotation)} custom={repr(custom_param.annotation)}"
-            )
-            continue
-
-    if errors:
-        raise AssertionError(
-            f"{len(errors)} errors encountered with the {'sync' if sync else 'async'} client `messages.stream()` method:\n\n"
-            + "\n\n".join(errors)
-        )
+@pytest.mark.parametrize("sync", [True, False], ids=["sync", "async"])
+def test_tool_runner_method_definition_in_sync(sync: bool) -> None:
+    client: Anthropic | AsyncAnthropic = sync_client if sync else async_client
+    assert_overloads_in_sync(
+        client.beta.messages.create,
+        client.beta.messages.tool_runner,
+        exclude_params={"stream", "tools", "max_iterations", "compaction_control", "output_format"},
+    )
 
 
 # go through all the ContentBlock types to make sure the type alias is up to date

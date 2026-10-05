@@ -6,8 +6,10 @@ from typing_extensions import Literal
 from .model import Model
 from .usage import Usage
 from .._models import BaseModel
+from .container import Container
 from .stop_reason import StopReason
 from .content_block import ContentBlock, ContentBlock as ContentBlock
+from .refusal_stop_details import RefusalStopDetails
 
 __all__ = ["Message"]
 
@@ -17,6 +19,12 @@ class Message(BaseModel):
     """Unique object identifier.
 
     The format and length of IDs may change over time.
+    """
+
+    container: Optional[Container] = None
+    """
+    Information about the container used in the request (for the code execution
+    tool)
     """
 
     content: List[ContentBlock]
@@ -55,9 +63,9 @@ class Message(BaseModel):
     """
 
     model: Model
-    """
-    The model that will complete your prompt.\n\nSee
-    [models](https://docs.anthropic.com/en/docs/models-overview) for additional
+    """The model that will complete your prompt.
+
+    See [models](https://docs.anthropic.com/en/docs/models-overview) for additional
     details and options.
     """
 
@@ -66,6 +74,9 @@ class Message(BaseModel):
 
     This will always be `"assistant"`.
     """
+
+    stop_details: Optional[RefusalStopDetails] = None
+    """Structured information about a refusal."""
 
     stop_reason: Optional[StopReason] = None
     """The reason that we stopped.
@@ -80,6 +91,7 @@ class Message(BaseModel):
       back as-is in a subsequent request to let the model continue.
     - `"refusal"`: when streaming classifiers intervene to handle potential policy
       violations
+    - `"model_context_window_exceeded"`: we exceeded the model's context window
 
     In non-streaming mode this value is always non-null. In streaming mode, it is
     null in the `message_start` event and non-null otherwise.

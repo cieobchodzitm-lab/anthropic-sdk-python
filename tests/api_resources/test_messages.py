@@ -31,7 +31,7 @@ class TestMessages:
                     "role": "user",
                 }
             ],
-            model="claude-sonnet-4-5-20250929",
+            model="claude-opus-4-6",
         )
         assert_matches_type(Message, message, path=["response"])
 
@@ -45,8 +45,21 @@ class TestMessages:
                     "role": "user",
                 }
             ],
-            model="claude-sonnet-4-5-20250929",
+            model="claude-opus-4-6",
+            cache_control={
+                "type": "ephemeral",
+                "ttl": "5m",
+            },
+            container="container",
+            inference_geo="inference_geo",
             metadata={"user_id": "13803d75-b4b5-4c3e-b2a2-6f21399b021b"},
+            output_config={
+                "effort": "low",
+                "format": {
+                    "schema": {"foo": "bar"},
+                    "type": "json_schema",
+                },
+            },
             service_tier="auto",
             stop_sequences=["string"],
             stream=False,
@@ -60,7 +73,7 @@ class TestMessages:
                     },
                     "citations": [
                         {
-                            "cited_text": "cited_text",
+                            "cited_text": "The grass is green. The sky is blue.",
                             "document_index": 0,
                             "document_title": "x",
                             "end_char_index": 0,
@@ -72,8 +85,8 @@ class TestMessages:
             ],
             temperature=1,
             thinking={
-                "budget_tokens": 1024,
-                "type": "enabled",
+                "type": "adaptive",
+                "display": "summarized",
             },
             tool_choice={
                 "type": "auto",
@@ -90,16 +103,22 @@ class TestMessages:
                         "required": ["location"],
                     },
                     "name": "name",
+                    "allowed_callers": ["direct"],
                     "cache_control": {
                         "type": "ephemeral",
                         "ttl": "5m",
                     },
+                    "defer_loading": True,
                     "description": "Get the current weather in a given location",
+                    "eager_input_streaming": True,
+                    "input_examples": [{"foo": "bar"}],
+                    "strict": True,
                     "type": "custom",
                 }
             ],
             top_k=5,
             top_p=0.7,
+            user_profile_id="anthropic-user-profile-id",
         )
         assert_matches_type(Message, message, path=["response"])
 
@@ -113,7 +132,7 @@ class TestMessages:
                     "role": "user",
                 }
             ],
-            model="claude-sonnet-4-5-20250929",
+            model="claude-opus-4-6",
         )
 
         assert response.is_closed is True
@@ -131,7 +150,7 @@ class TestMessages:
                     "role": "user",
                 }
             ],
-            model="claude-sonnet-4-5-20250929",
+            model="claude-opus-4-6",
         ) as response:
             assert not response.is_closed
             assert response.http_request.headers.get("X-Stainless-Lang") == "python"
@@ -151,7 +170,7 @@ class TestMessages:
                     "role": "user",
                 }
             ],
-            model="claude-sonnet-4-5-20250929",
+            model="claude-opus-4-6",
             stream=True,
         )
         message_stream.response.close()
@@ -166,9 +185,22 @@ class TestMessages:
                     "role": "user",
                 }
             ],
-            model="claude-sonnet-4-5-20250929",
+            model="claude-opus-4-6",
             stream=True,
+            cache_control={
+                "type": "ephemeral",
+                "ttl": "5m",
+            },
+            container="container",
+            inference_geo="inference_geo",
             metadata={"user_id": "13803d75-b4b5-4c3e-b2a2-6f21399b021b"},
+            output_config={
+                "effort": "low",
+                "format": {
+                    "schema": {"foo": "bar"},
+                    "type": "json_schema",
+                },
+            },
             service_tier="auto",
             stop_sequences=["string"],
             system=[
@@ -181,7 +213,7 @@ class TestMessages:
                     },
                     "citations": [
                         {
-                            "cited_text": "cited_text",
+                            "cited_text": "The grass is green. The sky is blue.",
                             "document_index": 0,
                             "document_title": "x",
                             "end_char_index": 0,
@@ -193,8 +225,8 @@ class TestMessages:
             ],
             temperature=1,
             thinking={
-                "budget_tokens": 1024,
-                "type": "enabled",
+                "type": "adaptive",
+                "display": "summarized",
             },
             tool_choice={
                 "type": "auto",
@@ -211,16 +243,22 @@ class TestMessages:
                         "required": ["location"],
                     },
                     "name": "name",
+                    "allowed_callers": ["direct"],
                     "cache_control": {
                         "type": "ephemeral",
                         "ttl": "5m",
                     },
+                    "defer_loading": True,
                     "description": "Get the current weather in a given location",
+                    "eager_input_streaming": True,
+                    "input_examples": [{"foo": "bar"}],
+                    "strict": True,
                     "type": "custom",
                 }
             ],
             top_k=5,
             top_p=0.7,
+            user_profile_id="anthropic-user-profile-id",
         )
         message_stream.response.close()
 
@@ -234,7 +272,7 @@ class TestMessages:
                     "role": "user",
                 }
             ],
-            model="claude-sonnet-4-5-20250929",
+            model="claude-opus-4-6",
             stream=True,
         )
 
@@ -252,7 +290,7 @@ class TestMessages:
                     "role": "user",
                 }
             ],
-            model="claude-sonnet-4-5-20250929",
+            model="claude-opus-4-6",
             stream=True,
         ) as response:
             assert not response.is_closed
@@ -278,11 +316,11 @@ class TestMessages:
         message = client.messages.count_tokens(
             messages=[
                 {
-                    "content": "string",
+                    "content": "Hello, world",
                     "role": "user",
                 }
             ],
-            model="claude-sonnet-4-5",
+            model="claude-opus-4-6",
         )
         assert_matches_type(MessageTokensCount, message, path=["response"])
 
@@ -291,11 +329,22 @@ class TestMessages:
         message = client.messages.count_tokens(
             messages=[
                 {
-                    "content": "string",
+                    "content": "Hello, world",
                     "role": "user",
                 }
             ],
-            model="claude-sonnet-4-5",
+            model="claude-opus-4-6",
+            cache_control={
+                "type": "ephemeral",
+                "ttl": "5m",
+            },
+            output_config={
+                "effort": "low",
+                "format": {
+                    "schema": {"foo": "bar"},
+                    "type": "json_schema",
+                },
+            },
             system=[
                 {
                     "text": "Today's date is 2024-06-01.",
@@ -306,7 +355,7 @@ class TestMessages:
                     },
                     "citations": [
                         {
-                            "cited_text": "cited_text",
+                            "cited_text": "The grass is green. The sky is blue.",
                             "document_index": 0,
                             "document_title": "x",
                             "end_char_index": 0,
@@ -317,8 +366,8 @@ class TestMessages:
                 }
             ],
             thinking={
-                "budget_tokens": 1024,
-                "type": "enabled",
+                "type": "adaptive",
+                "display": "summarized",
             },
             tool_choice={
                 "type": "auto",
@@ -335,14 +384,20 @@ class TestMessages:
                         "required": ["location"],
                     },
                     "name": "name",
+                    "allowed_callers": ["direct"],
                     "cache_control": {
                         "type": "ephemeral",
                         "ttl": "5m",
                     },
+                    "defer_loading": True,
                     "description": "Get the current weather in a given location",
+                    "eager_input_streaming": True,
+                    "input_examples": [{"foo": "bar"}],
+                    "strict": True,
                     "type": "custom",
                 }
             ],
+            user_profile_id="anthropic-user-profile-id",
         )
         assert_matches_type(MessageTokensCount, message, path=["response"])
 
@@ -351,11 +406,11 @@ class TestMessages:
         response = client.messages.with_raw_response.count_tokens(
             messages=[
                 {
-                    "content": "string",
+                    "content": "Hello, world",
                     "role": "user",
                 }
             ],
-            model="claude-sonnet-4-5",
+            model="claude-opus-4-6",
         )
 
         assert response.is_closed is True
@@ -368,11 +423,11 @@ class TestMessages:
         with client.messages.with_streaming_response.count_tokens(
             messages=[
                 {
-                    "content": "string",
+                    "content": "Hello, world",
                     "role": "user",
                 }
             ],
-            model="claude-sonnet-4-5",
+            model="claude-opus-4-6",
         ) as response:
             assert not response.is_closed
             assert response.http_request.headers.get("X-Stainless-Lang") == "python"
@@ -398,7 +453,7 @@ class TestAsyncMessages:
                     "role": "user",
                 }
             ],
-            model="claude-sonnet-4-5-20250929",
+            model="claude-opus-4-6",
         )
         assert_matches_type(Message, message, path=["response"])
 
@@ -412,8 +467,21 @@ class TestAsyncMessages:
                     "role": "user",
                 }
             ],
-            model="claude-sonnet-4-5-20250929",
+            model="claude-opus-4-6",
+            cache_control={
+                "type": "ephemeral",
+                "ttl": "5m",
+            },
+            container="container",
+            inference_geo="inference_geo",
             metadata={"user_id": "13803d75-b4b5-4c3e-b2a2-6f21399b021b"},
+            output_config={
+                "effort": "low",
+                "format": {
+                    "schema": {"foo": "bar"},
+                    "type": "json_schema",
+                },
+            },
             service_tier="auto",
             stop_sequences=["string"],
             stream=False,
@@ -427,7 +495,7 @@ class TestAsyncMessages:
                     },
                     "citations": [
                         {
-                            "cited_text": "cited_text",
+                            "cited_text": "The grass is green. The sky is blue.",
                             "document_index": 0,
                             "document_title": "x",
                             "end_char_index": 0,
@@ -439,8 +507,8 @@ class TestAsyncMessages:
             ],
             temperature=1,
             thinking={
-                "budget_tokens": 1024,
-                "type": "enabled",
+                "type": "adaptive",
+                "display": "summarized",
             },
             tool_choice={
                 "type": "auto",
@@ -457,16 +525,22 @@ class TestAsyncMessages:
                         "required": ["location"],
                     },
                     "name": "name",
+                    "allowed_callers": ["direct"],
                     "cache_control": {
                         "type": "ephemeral",
                         "ttl": "5m",
                     },
+                    "defer_loading": True,
                     "description": "Get the current weather in a given location",
+                    "eager_input_streaming": True,
+                    "input_examples": [{"foo": "bar"}],
+                    "strict": True,
                     "type": "custom",
                 }
             ],
             top_k=5,
             top_p=0.7,
+            user_profile_id="anthropic-user-profile-id",
         )
         assert_matches_type(Message, message, path=["response"])
 
@@ -480,7 +554,7 @@ class TestAsyncMessages:
                     "role": "user",
                 }
             ],
-            model="claude-sonnet-4-5-20250929",
+            model="claude-opus-4-6",
         )
 
         assert response.is_closed is True
@@ -498,7 +572,7 @@ class TestAsyncMessages:
                     "role": "user",
                 }
             ],
-            model="claude-sonnet-4-5-20250929",
+            model="claude-opus-4-6",
         ) as response:
             assert not response.is_closed
             assert response.http_request.headers.get("X-Stainless-Lang") == "python"
@@ -518,7 +592,7 @@ class TestAsyncMessages:
                     "role": "user",
                 }
             ],
-            model="claude-sonnet-4-5-20250929",
+            model="claude-opus-4-6",
             stream=True,
         )
         await message_stream.response.aclose()
@@ -533,9 +607,22 @@ class TestAsyncMessages:
                     "role": "user",
                 }
             ],
-            model="claude-sonnet-4-5-20250929",
+            model="claude-opus-4-6",
             stream=True,
+            cache_control={
+                "type": "ephemeral",
+                "ttl": "5m",
+            },
+            container="container",
+            inference_geo="inference_geo",
             metadata={"user_id": "13803d75-b4b5-4c3e-b2a2-6f21399b021b"},
+            output_config={
+                "effort": "low",
+                "format": {
+                    "schema": {"foo": "bar"},
+                    "type": "json_schema",
+                },
+            },
             service_tier="auto",
             stop_sequences=["string"],
             system=[
@@ -548,7 +635,7 @@ class TestAsyncMessages:
                     },
                     "citations": [
                         {
-                            "cited_text": "cited_text",
+                            "cited_text": "The grass is green. The sky is blue.",
                             "document_index": 0,
                             "document_title": "x",
                             "end_char_index": 0,
@@ -560,8 +647,8 @@ class TestAsyncMessages:
             ],
             temperature=1,
             thinking={
-                "budget_tokens": 1024,
-                "type": "enabled",
+                "type": "adaptive",
+                "display": "summarized",
             },
             tool_choice={
                 "type": "auto",
@@ -578,16 +665,22 @@ class TestAsyncMessages:
                         "required": ["location"],
                     },
                     "name": "name",
+                    "allowed_callers": ["direct"],
                     "cache_control": {
                         "type": "ephemeral",
                         "ttl": "5m",
                     },
+                    "defer_loading": True,
                     "description": "Get the current weather in a given location",
+                    "eager_input_streaming": True,
+                    "input_examples": [{"foo": "bar"}],
+                    "strict": True,
                     "type": "custom",
                 }
             ],
             top_k=5,
             top_p=0.7,
+            user_profile_id="anthropic-user-profile-id",
         )
         await message_stream.response.aclose()
 
@@ -601,7 +694,7 @@ class TestAsyncMessages:
                     "role": "user",
                 }
             ],
-            model="claude-sonnet-4-5-20250929",
+            model="claude-opus-4-6",
             stream=True,
         )
 
@@ -619,7 +712,7 @@ class TestAsyncMessages:
                     "role": "user",
                 }
             ],
-            model="claude-sonnet-4-5-20250929",
+            model="claude-opus-4-6",
             stream=True,
         ) as response:
             assert not response.is_closed
@@ -645,11 +738,11 @@ class TestAsyncMessages:
         message = await async_client.messages.count_tokens(
             messages=[
                 {
-                    "content": "string",
+                    "content": "Hello, world",
                     "role": "user",
                 }
             ],
-            model="claude-sonnet-4-5",
+            model="claude-opus-4-6",
         )
         assert_matches_type(MessageTokensCount, message, path=["response"])
 
@@ -658,11 +751,22 @@ class TestAsyncMessages:
         message = await async_client.messages.count_tokens(
             messages=[
                 {
-                    "content": "string",
+                    "content": "Hello, world",
                     "role": "user",
                 }
             ],
-            model="claude-sonnet-4-5",
+            model="claude-opus-4-6",
+            cache_control={
+                "type": "ephemeral",
+                "ttl": "5m",
+            },
+            output_config={
+                "effort": "low",
+                "format": {
+                    "schema": {"foo": "bar"},
+                    "type": "json_schema",
+                },
+            },
             system=[
                 {
                     "text": "Today's date is 2024-06-01.",
@@ -673,7 +777,7 @@ class TestAsyncMessages:
                     },
                     "citations": [
                         {
-                            "cited_text": "cited_text",
+                            "cited_text": "The grass is green. The sky is blue.",
                             "document_index": 0,
                             "document_title": "x",
                             "end_char_index": 0,
@@ -684,8 +788,8 @@ class TestAsyncMessages:
                 }
             ],
             thinking={
-                "budget_tokens": 1024,
-                "type": "enabled",
+                "type": "adaptive",
+                "display": "summarized",
             },
             tool_choice={
                 "type": "auto",
@@ -702,14 +806,20 @@ class TestAsyncMessages:
                         "required": ["location"],
                     },
                     "name": "name",
+                    "allowed_callers": ["direct"],
                     "cache_control": {
                         "type": "ephemeral",
                         "ttl": "5m",
                     },
+                    "defer_loading": True,
                     "description": "Get the current weather in a given location",
+                    "eager_input_streaming": True,
+                    "input_examples": [{"foo": "bar"}],
+                    "strict": True,
                     "type": "custom",
                 }
             ],
+            user_profile_id="anthropic-user-profile-id",
         )
         assert_matches_type(MessageTokensCount, message, path=["response"])
 
@@ -718,11 +828,11 @@ class TestAsyncMessages:
         response = await async_client.messages.with_raw_response.count_tokens(
             messages=[
                 {
-                    "content": "string",
+                    "content": "Hello, world",
                     "role": "user",
                 }
             ],
-            model="claude-sonnet-4-5",
+            model="claude-opus-4-6",
         )
 
         assert response.is_closed is True
@@ -735,11 +845,11 @@ class TestAsyncMessages:
         async with async_client.messages.with_streaming_response.count_tokens(
             messages=[
                 {
-                    "content": "string",
+                    "content": "Hello, world",
                     "role": "user",
                 }
             ],
-            model="claude-sonnet-4-5",
+            model="claude-opus-4-6",
         ) as response:
             assert not response.is_closed
             assert response.http_request.headers.get("X-Stainless-Lang") == "python"

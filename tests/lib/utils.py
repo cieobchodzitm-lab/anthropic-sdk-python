@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import io
+import re
 import inspect
 from typing import Any, Iterable
 from typing_extensions import TypeAlias
@@ -8,11 +9,13 @@ from typing_extensions import TypeAlias
 import rich
 import pytest
 import pydantic
+import rich.pretty
+import rich.console
 
 ReprArgs: TypeAlias = "Iterable[tuple[str | None, Any]]"
 
 
-def print_obj(obj: object, monkeypatch: pytest.MonkeyPatch) -> str:
+def print_obj(obj: object) -> str:
     """Pretty print an object to a string"""
 
     # monkeypatch pydantic model printing so that model fields
@@ -23,8 +26,14 @@ def print_obj(obj: object, monkeypatch: pytest.MonkeyPatch) -> str:
     def __repr_args__(self: pydantic.BaseModel) -> ReprArgs:
         return sorted(original_repr(self), key=lambda arg: arg[0] or arg)
 
-    with monkeypatch.context() as m:
+    def __repr_name__(self: pydantic.BaseModel) -> str:
+        # Drop generic parameters from the name
+        # e.g. `GenericModel[Location]` -> `GenericModel`
+        return self.__class__.__name__.split("[", maxsplit=1)[0]
+
+    with pytest.MonkeyPatch.context() as m:
         m.setattr(pydantic.BaseModel, "__repr_args__", __repr_args__)
+        m.setattr(pydantic.BaseModel, "__repr_name__", __repr_name__)
 
         string = rich_print_str(obj)
 
@@ -54,23 +63,24 @@ def clear_locals(string: str, *, stacklevel: int) -> str:
     return string.replace(f"{caller}.<locals>.", "")
 
 
-def get_snapshot_value(snapshot: Any) -> Any:
-    if not hasattr(snapshot, "_old_value"):
-        return snapshot
-
-    old = snapshot._old_value
-    if not hasattr(old, "value"):
-        return old
-
-    loader = getattr(old.value, "_load_value", None)
-    return loader() if loader else old.value
-
-
 def rich_print_str(obj: object) -> str:
     """Like `rich.print()` but returns the string instead"""
+
     buf = io.StringIO()
+    console = rich.console.Console(
+        file=buf,
+        width=120,
+        force_terminal=False,
+        color_system=None,
+        record=True,
+    )
 
-    console = rich.console.Console(file=buf, width=120)
-    console.print(obj)
+    # Use Rich's pretty printer for nice multi-line formatting
+    rich.pretty.install(console)
+    console.print(obj, overflow="fold", width=120)
 
-    return buf.getvalue()
+    result = buf.getvalue()
+    # Strip out [~...] patterns to exclude generic content from snapshots
+    result = re.sub(r"\[~[^\]]*\]", "", result)
+    result = result.replace("[TypeVar]", "")
+    return result

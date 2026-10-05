@@ -1,7 +1,9 @@
 from __future__ import annotations
 
 import os
-from typing import cast
+import sys
+from typing import Any, cast
+from unittest.mock import Mock
 from typing_extensions import Protocol
 
 import httpx
@@ -9,6 +11,8 @@ import pytest
 from respx import MockRouter
 
 from anthropic import AnthropicVertex, AsyncAnthropicVertex
+from anthropic.lib.vertex._auth import refresh_auth
+from anthropic.lib._extras._common import MissingDependencyError
 
 base_url = os.environ.get("TEST_API_BASE_URL", "http://127.0.0.1:4010")
 
@@ -119,10 +123,32 @@ class TestAnthropicVertex:
         ):
             client.copy(set_default_headers={}, default_headers={"X-Foo": "Bar"})
 
+    def test_copy_x_stainless_helper_header_appends(self) -> None:
+        # `x-stainless-helper` accumulates across copies instead of being clobbered
+        client = AnthropicVertex(
+            base_url=base_url,
+            region="region",
+            project_id="project",
+            _strict_response_validation=True,
+            default_headers={"x-stainless-helper": "parent"},
+        )
+        copied = client.copy(default_headers={"x-stainless-helper": "child"})
+        assert copied.default_headers["x-stainless-helper"] == "parent, child"
+
     def test_global_region_base_url(self) -> None:
         """Test that global region uses the correct base URL."""
         client = AnthropicVertex(region="global", project_id="test-project", access_token="fake-token")
         assert str(client.base_url).rstrip("/") == "https://aiplatform.googleapis.com/v1"
+
+    def test_us_region_base_url(self) -> None:
+        """Test that us region uses the correct base URL."""
+        client = AnthropicVertex(region="us", project_id="test-project", access_token="fake-token")
+        assert str(client.base_url).rstrip("/") == "https://aiplatform.us.rep.googleapis.com/v1"
+
+    def test_eu_region_base_url(self) -> None:
+        """Test that us region uses the correct base URL."""
+        client = AnthropicVertex(region="eu", project_id="test-project", access_token="fake-token")
+        assert str(client.base_url).rstrip("/") == "https://aiplatform.eu.rep.googleapis.com/v1"
 
     @pytest.mark.parametrize("region", ["us-central1", "europe-west1", "asia-southeast1"])
     def test_regional_base_url(self, region: str) -> None:
@@ -144,6 +170,13 @@ class TestAnthropicVertex:
             base_url="https://test.googleapis.com/v1",
         )
         assert str(client.base_url).rstrip("/") == "https://test.googleapis.com/v1"
+
+
+def test_refresh_without_google_auth_raises_actionable_error(monkeypatch: pytest.MonkeyPatch) -> None:
+    # `None` in sys.modules makes the import fail even when google-auth is installed.
+    monkeypatch.setitem(sys.modules, "google.auth.transport.requests", cast(Any, None))
+    with pytest.raises(MissingDependencyError, match=r"anthropic\[vertex\]"):
+        refresh_auth(cast(Any, Mock()))
 
 
 class TestAsyncAnthropicVertex:
@@ -249,10 +282,32 @@ class TestAsyncAnthropicVertex:
         ):
             client.copy(set_default_headers={}, default_headers={"X-Foo": "Bar"})
 
+    def test_copy_x_stainless_helper_header_appends(self) -> None:
+        # `x-stainless-helper` accumulates across copies instead of being clobbered
+        client = AsyncAnthropicVertex(
+            base_url=base_url,
+            region="region",
+            project_id="project",
+            _strict_response_validation=True,
+            default_headers={"x-stainless-helper": "parent"},
+        )
+        copied = client.copy(default_headers={"x-stainless-helper": "child"})
+        assert copied.default_headers["x-stainless-helper"] == "parent, child"
+
     def test_global_region_base_url(self) -> None:
         """Test that global region uses the correct base URL."""
         client = AsyncAnthropicVertex(region="global", project_id="test-project", access_token="fake-token")
         assert str(client.base_url).rstrip("/") == "https://aiplatform.googleapis.com/v1"
+
+    def test_us_region_base_url(self) -> None:
+        """Test that us region uses the correct base URL."""
+        client = AsyncAnthropicVertex(region="us", project_id="test-project", access_token="fake-token")
+        assert str(client.base_url).rstrip("/") == "https://aiplatform.us.rep.googleapis.com/v1"
+
+    def test_eu_region_base_url(self) -> None:
+        """Test that eu region uses the correct base URL."""
+        client = AsyncAnthropicVertex(region="eu", project_id="test-project", access_token="fake-token")
+        assert str(client.base_url).rstrip("/") == "https://aiplatform.eu.rep.googleapis.com/v1"
 
     def test_regional_base_url(self) -> None:
         """Test that regional endpoints use the correct base URL format."""

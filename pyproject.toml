@@ -1,32 +1,34 @@
 [project]
 name = "anthropic"
-version = "0.72.0"
+version = "0.121.0"
 description = "The official Python library for the anthropic API"
 dynamic = ["readme"]
 license = "MIT"
 authors = [
 { name = "Anthropic", email = "support@anthropic.com" },
 ]
+
 dependencies = [
     "httpx>=0.25.0, <1",
-    "pydantic>=1.9.0, <3",
-    "typing-extensions>=4.10, <5",
-    "anyio>=3.5.0, <5",
-    "distro>=1.7.0, <2",
-    "sniffio",
+  "pydantic>=1.9.0, <3",
+  "typing-extensions>=4.14, <5",
+  "anyio>=3.5.0, <5",
+  "distro>=1.7.0, <2",
+  "sniffio>=1, <2",
     "jiter>=0.4.0, <1",
     "docstring-parser>=0.15,<1",
 ]
-requires-python = ">= 3.8"
+
+requires-python = ">= 3.9"
 classifiers = [
   "Typing :: Typed",
   "Intended Audience :: Developers",
-  "Programming Language :: Python :: 3.8",
   "Programming Language :: Python :: 3.9",
   "Programming Language :: Python :: 3.10",
   "Programming Language :: Python :: 3.11",
   "Programming Language :: Python :: 3.12",
   "Programming Language :: Python :: 3.13",
+  "Programming Language :: Python :: 3.14",
   "Operating System :: OS Independent",
   "Operating System :: POSIX",
   "Operating System :: MacOS",
@@ -37,21 +39,33 @@ classifiers = [
 ]
 
 [project.optional-dependencies]
-aiohttp = ["aiohttp", "httpx_aiohttp>=0.1.9"]
+aiohttp = ["aiohttp>=3, <4", "httpx_aiohttp>=0.1.9, <1"]
 vertex = ["google-auth[requests] >=2, <3"]
-bedrock = ["boto3 >= 1.28.57", "botocore >= 1.31.57"]
+google_cloud = ["google-auth[requests] >=2, <3"]
+aws = ["boto3 >=1.28.57, <2", "botocore >=1.31.57, <2"]
+bedrock = ["boto3 >=1.28.57, <2", "botocore >=1.31.57, <2"]
+mcp = ["mcp>=1.0, <3; python_version >= '3.10'"]
+webhooks = ["standardwebhooks >= 1.0.1, < 2"]
 
 [project.urls]
 Homepage = "https://github.com/anthropics/anthropic-sdk-python"
 Repository = "https://github.com/anthropics/anthropic-sdk-python"
 
+
 [tool.uv]
 managed = true
-required-version = ">=0.5.0"
+required-version = ">=0.9"
+add-bounds = "major"
+# Ensure the lockfile always uses public PyPI, regardless of contributor's global uv config
+index = [{ url = "https://pypi.org/simple", default = true }]
 conflicts = [
     [
       { group = "pydantic-v1" },
       { group = "pydantic-v2" },
+    ],
+    [
+      { group = "pydantic-v1" },
+      { extra = "mcp" },
     ],
 ]
 
@@ -59,7 +73,7 @@ conflicts = [
 # version pins are in uv.lock
 dev = [
     "pyright==1.1.399",
-    "mypy",
+    "mypy==1.17",
     "respx",
     "pytest",
     "pytest-asyncio",
@@ -72,16 +86,20 @@ dev = [
     "pytest-xdist>=3.6.1",
     "inline-snapshot>=0.28.0",
     "griffe>=1",
+    "http-snapshot[httpx]==0.1.9",
+    "packaging",
+    "tomli; python_version < '3.11'",
 ]
 pydantic-v1 = [
     "pydantic>=1.9.0,<2",
 ]
 pydantic-v2 = [
-    "pydantic>=2,<3",
+    "pydantic~=2.0 ; python_full_version < '3.14'",
+    "pydantic~=2.12 ; python_full_version >= '3.14'",
 ]
 
 [build-system]
-requires = ["hatchling==1.26.3", "hatch-fancy-pypi-readme"]
+requires = ["hatchling==1.26.3", "hatch-fancy-pypi-readme>=22.4, <26"]
 build-backend = "hatchling.build"
 
 [tool.hatch.build]
@@ -136,13 +154,14 @@ format-command="ruff format --stdin-filename {filename}"
 # there are a couple of flags that are still disabled by
 # default in strict mode as they are experimental and niche.
 typeCheckingMode = "strict"
-pythonVersion = "3.8"
+pythonVersion = "3.9"
 
 exclude = [
     ".git",
     "_dev",
     ".venv",
     ".nox",
+    "examples/mcp_tool_runner.py",  # mcp requires Python 3.10+, lint runs on 3.9
 ]
 
 reportImplicitOverride = true
@@ -161,7 +180,7 @@ show_error_codes = true
 #
 # We also exclude our `tests` as mypy doesn't always infer
 # types correctly and Pyright will still catch any type errors.
-exclude = ['src/anthropic/_files.py', '_dev/.*.py', 'tests/.*', 'examples/mcp_server_weather.py', 'examples/tools_with_mcp.py', 'examples/memory/basic.py']
+exclude = ["src/anthropic/_files.py", "_dev/.*.py", "tests/.*", "examples/mcp_server_weather.py", "examples/mcp_tool_runner.py", "examples/tools_with_mcp.py", "examples/memory/basic.py", "src/anthropic/lib/_parse/_transform.py", "src/anthropic/lib/tools/_beta_functions.py"]
 
 strict_equality = true
 implicit_reexport = true
@@ -205,6 +224,10 @@ ignore_missing_imports = true
 [[tool.mypy.overrides]]
 module = "anthropic.lib.vertex._auth"
 disallow_untyped_calls = false
+
+[[tool.mypy.overrides]]
+module = "tests.lib.tools.test_mcp_tool"
+follow_imports = "skip"
 
 [tool.ruff]
 line-length = 120

@@ -6,6 +6,7 @@ import os
 from typing import Any, cast
 
 import pytest
+import pydantic
 
 from anthropic import Anthropic, AsyncAnthropic
 from tests.utils import assert_matches_type
@@ -20,7 +21,6 @@ base_url = os.environ.get("TEST_API_BASE_URL", "http://127.0.0.1:4010")
 class TestMessages:
     parametrize = pytest.mark.parametrize("client", [False, True], indirect=True, ids=["loose", "strict"])
 
-    @pytest.mark.skip(reason="prism validates based on the non-beta endpoint")
     @parametrize
     def test_method_create_overload_1(self, client: Anthropic) -> None:
         message = client.beta.messages.create(
@@ -31,11 +31,10 @@ class TestMessages:
                     "role": "user",
                 }
             ],
-            model="claude-sonnet-4-5-20250929",
+            model="claude-opus-4-6",
         )
         assert_matches_type(BetaMessage, message, path=["response"])
 
-    @pytest.mark.skip(reason="prism validates based on the non-beta endpoint")
     @parametrize
     def test_method_create_with_all_params_overload_1(self, client: Anthropic) -> None:
         message = client.beta.messages.create(
@@ -46,14 +45,18 @@ class TestMessages:
                     "role": "user",
                 }
             ],
-            model="claude-sonnet-4-5-20250929",
+            model="claude-opus-4-6",
+            cache_control={
+                "type": "ephemeral",
+                "ttl": "5m",
+            },
             container={
                 "id": "id",
                 "skills": [
                     {
-                        "skill_id": "x",
+                        "skill_id": "pdf",
                         "type": "anthropic",
-                        "version": "x",
+                        "version": "latest",
                     }
                 ],
             },
@@ -78,6 +81,10 @@ class TestMessages:
                     }
                 ]
             },
+            diagnostics={"previous_message_id": "previous_message_id"},
+            fallback_credit_token="x",
+            fallbacks="default",
+            inference_geo="inference_geo",
             mcp_servers=[
                 {
                     "name": "name",
@@ -91,7 +98,20 @@ class TestMessages:
                 }
             ],
             metadata={"user_id": "13803d75-b4b5-4c3e-b2a2-6f21399b021b"},
+            output_config={
+                "effort": "low",
+                "format": {
+                    "schema": {"foo": "bar"},
+                    "type": "json_schema",
+                },
+                "task_budget": {
+                    "total": 1024,
+                    "type": "tokens",
+                    "remaining": 0,
+                },
+            },
             service_tier="auto",
+            speed="standard",
             stop_sequences=["string"],
             stream=False,
             system=[
@@ -104,7 +124,7 @@ class TestMessages:
                     },
                     "citations": [
                         {
-                            "cited_text": "cited_text",
+                            "cited_text": "The grass is green. The sky is blue.",
                             "document_index": 0,
                             "document_title": "x",
                             "end_char_index": 0,
@@ -116,8 +136,8 @@ class TestMessages:
             ],
             temperature=1,
             thinking={
-                "budget_tokens": 1024,
-                "type": "enabled",
+                "type": "adaptive",
+                "display": "summarized",
             },
             tool_choice={
                 "type": "auto",
@@ -134,21 +154,26 @@ class TestMessages:
                         "required": ["location"],
                     },
                     "name": "name",
+                    "allowed_callers": ["direct"],
                     "cache_control": {
                         "type": "ephemeral",
                         "ttl": "5m",
                     },
+                    "defer_loading": True,
                     "description": "Get the current weather in a given location",
+                    "eager_input_streaming": True,
+                    "input_examples": [{"foo": "bar"}],
+                    "strict": True,
                     "type": "custom",
                 }
             ],
             top_k=5,
             top_p=0.7,
-            betas=["string"],
+            betas=["message-batches-2024-09-24"],
+            user_profile_id="anthropic-user-profile-id",
         )
         assert_matches_type(BetaMessage, message, path=["response"])
 
-    @pytest.mark.skip(reason="prism validates based on the non-beta endpoint")
     @parametrize
     def test_raw_response_create_overload_1(self, client: Anthropic) -> None:
         response = client.beta.messages.with_raw_response.create(
@@ -159,7 +184,7 @@ class TestMessages:
                     "role": "user",
                 }
             ],
-            model="claude-sonnet-4-5-20250929",
+            model="claude-opus-4-6",
         )
 
         assert response.is_closed is True
@@ -167,7 +192,6 @@ class TestMessages:
         message = response.parse()
         assert_matches_type(BetaMessage, message, path=["response"])
 
-    @pytest.mark.skip(reason="prism validates based on the non-beta endpoint")
     @parametrize
     def test_streaming_response_create_overload_1(self, client: Anthropic) -> None:
         with client.beta.messages.with_streaming_response.create(
@@ -178,7 +202,7 @@ class TestMessages:
                     "role": "user",
                 }
             ],
-            model="claude-sonnet-4-5-20250929",
+            model="claude-opus-4-6",
         ) as response:
             assert not response.is_closed
             assert response.http_request.headers.get("X-Stainless-Lang") == "python"
@@ -188,7 +212,6 @@ class TestMessages:
 
         assert cast(Any, response.is_closed) is True
 
-    @pytest.mark.skip(reason="prism validates based on the non-beta endpoint")
     @parametrize
     def test_method_create_overload_2(self, client: Anthropic) -> None:
         message_stream = client.beta.messages.create(
@@ -199,12 +222,11 @@ class TestMessages:
                     "role": "user",
                 }
             ],
-            model="claude-sonnet-4-5-20250929",
+            model="claude-opus-4-6",
             stream=True,
         )
         message_stream.response.close()
 
-    @pytest.mark.skip(reason="prism validates based on the non-beta endpoint")
     @parametrize
     def test_method_create_with_all_params_overload_2(self, client: Anthropic) -> None:
         message_stream = client.beta.messages.create(
@@ -215,15 +237,19 @@ class TestMessages:
                     "role": "user",
                 }
             ],
-            model="claude-sonnet-4-5-20250929",
+            model="claude-opus-4-6",
             stream=True,
+            cache_control={
+                "type": "ephemeral",
+                "ttl": "5m",
+            },
             container={
                 "id": "id",
                 "skills": [
                     {
-                        "skill_id": "x",
+                        "skill_id": "pdf",
                         "type": "anthropic",
-                        "version": "x",
+                        "version": "latest",
                     }
                 ],
             },
@@ -248,6 +274,10 @@ class TestMessages:
                     }
                 ]
             },
+            diagnostics={"previous_message_id": "previous_message_id"},
+            fallback_credit_token="x",
+            fallbacks="default",
+            inference_geo="inference_geo",
             mcp_servers=[
                 {
                     "name": "name",
@@ -261,7 +291,20 @@ class TestMessages:
                 }
             ],
             metadata={"user_id": "13803d75-b4b5-4c3e-b2a2-6f21399b021b"},
+            output_config={
+                "effort": "low",
+                "format": {
+                    "schema": {"foo": "bar"},
+                    "type": "json_schema",
+                },
+                "task_budget": {
+                    "total": 1024,
+                    "type": "tokens",
+                    "remaining": 0,
+                },
+            },
             service_tier="auto",
+            speed="standard",
             stop_sequences=["string"],
             system=[
                 {
@@ -273,7 +316,7 @@ class TestMessages:
                     },
                     "citations": [
                         {
-                            "cited_text": "cited_text",
+                            "cited_text": "The grass is green. The sky is blue.",
                             "document_index": 0,
                             "document_title": "x",
                             "end_char_index": 0,
@@ -285,8 +328,8 @@ class TestMessages:
             ],
             temperature=1,
             thinking={
-                "budget_tokens": 1024,
-                "type": "enabled",
+                "type": "adaptive",
+                "display": "summarized",
             },
             tool_choice={
                 "type": "auto",
@@ -303,21 +346,26 @@ class TestMessages:
                         "required": ["location"],
                     },
                     "name": "name",
+                    "allowed_callers": ["direct"],
                     "cache_control": {
                         "type": "ephemeral",
                         "ttl": "5m",
                     },
+                    "defer_loading": True,
                     "description": "Get the current weather in a given location",
+                    "eager_input_streaming": True,
+                    "input_examples": [{"foo": "bar"}],
+                    "strict": True,
                     "type": "custom",
                 }
             ],
             top_k=5,
             top_p=0.7,
-            betas=["string"],
+            betas=["message-batches-2024-09-24"],
+            user_profile_id="anthropic-user-profile-id",
         )
         message_stream.response.close()
 
-    @pytest.mark.skip(reason="prism validates based on the non-beta endpoint")
     @parametrize
     def test_raw_response_create_overload_2(self, client: Anthropic) -> None:
         response = client.beta.messages.with_raw_response.create(
@@ -328,7 +376,7 @@ class TestMessages:
                     "role": "user",
                 }
             ],
-            model="claude-sonnet-4-5-20250929",
+            model="claude-opus-4-6",
             stream=True,
         )
 
@@ -336,7 +384,6 @@ class TestMessages:
         stream = response.parse()
         stream.close()
 
-    @pytest.mark.skip(reason="prism validates based on the non-beta endpoint")
     @parametrize
     def test_streaming_response_create_overload_2(self, client: Anthropic) -> None:
         with client.beta.messages.with_streaming_response.create(
@@ -347,7 +394,7 @@ class TestMessages:
                     "role": "user",
                 }
             ],
-            model="claude-sonnet-4-5-20250929",
+            model="claude-opus-4-6",
             stream=True,
         ) as response:
             assert not response.is_closed
@@ -358,31 +405,33 @@ class TestMessages:
 
         assert cast(Any, response.is_closed) is True
 
-    @pytest.mark.skip(reason="prism validates based on the non-beta endpoint")
     @parametrize
     def test_method_count_tokens(self, client: Anthropic) -> None:
         message = client.beta.messages.count_tokens(
             messages=[
                 {
-                    "content": "string",
+                    "content": "Hello, world",
                     "role": "user",
                 }
             ],
-            model="claude-sonnet-4-5",
+            model="claude-opus-4-6",
         )
         assert_matches_type(BetaMessageTokensCount, message, path=["response"])
 
-    @pytest.mark.skip(reason="prism validates based on the non-beta endpoint")
     @parametrize
     def test_method_count_tokens_with_all_params(self, client: Anthropic) -> None:
         message = client.beta.messages.count_tokens(
             messages=[
                 {
-                    "content": "string",
+                    "content": "Hello, world",
                     "role": "user",
                 }
             ],
-            model="claude-sonnet-4-5",
+            model="claude-opus-4-6",
+            cache_control={
+                "type": "ephemeral",
+                "ttl": "5m",
+            },
             context_management={
                 "edits": [
                     {
@@ -416,6 +465,19 @@ class TestMessages:
                     },
                 }
             ],
+            output_config={
+                "effort": "low",
+                "format": {
+                    "schema": {"foo": "bar"},
+                    "type": "json_schema",
+                },
+                "task_budget": {
+                    "total": 1024,
+                    "type": "tokens",
+                    "remaining": 0,
+                },
+            },
+            speed="fast",
             system=[
                 {
                     "text": "Today's date is 2024-06-01.",
@@ -426,7 +488,7 @@ class TestMessages:
                     },
                     "citations": [
                         {
-                            "cited_text": "cited_text",
+                            "cited_text": "The grass is green. The sky is blue.",
                             "document_index": 0,
                             "document_title": "x",
                             "end_char_index": 0,
@@ -437,8 +499,8 @@ class TestMessages:
                 }
             ],
             thinking={
-                "budget_tokens": 1024,
-                "type": "enabled",
+                "type": "adaptive",
+                "display": "summarized",
             },
             tool_choice={
                 "type": "auto",
@@ -455,11 +517,16 @@ class TestMessages:
                         "required": ["location"],
                     },
                     "name": "name",
+                    "allowed_callers": ["direct"],
                     "cache_control": {
                         "type": "ephemeral",
                         "ttl": "5m",
                     },
+                    "defer_loading": True,
                     "description": "Get the current weather in a given location",
+                    "eager_input_streaming": True,
+                    "input_examples": [{"foo": "bar"}],
+                    "strict": True,
                     "type": "custom",
                 }
             ],
@@ -467,17 +534,16 @@ class TestMessages:
         )
         assert_matches_type(BetaMessageTokensCount, message, path=["response"])
 
-    @pytest.mark.skip(reason="prism validates based on the non-beta endpoint")
     @parametrize
     def test_raw_response_count_tokens(self, client: Anthropic) -> None:
         response = client.beta.messages.with_raw_response.count_tokens(
             messages=[
                 {
-                    "content": "string",
+                    "content": "Hello, world",
                     "role": "user",
                 }
             ],
-            model="claude-sonnet-4-5",
+            model="claude-opus-4-6",
         )
 
         assert response.is_closed is True
@@ -485,17 +551,16 @@ class TestMessages:
         message = response.parse()
         assert_matches_type(BetaMessageTokensCount, message, path=["response"])
 
-    @pytest.mark.skip(reason="prism validates based on the non-beta endpoint")
     @parametrize
     def test_streaming_response_count_tokens(self, client: Anthropic) -> None:
         with client.beta.messages.with_streaming_response.count_tokens(
             messages=[
                 {
-                    "content": "string",
+                    "content": "Hello, world",
                     "role": "user",
                 }
             ],
-            model="claude-sonnet-4-5",
+            model="claude-opus-4-6",
         ) as response:
             assert not response.is_closed
             assert response.http_request.headers.get("X-Stainless-Lang") == "python"
@@ -505,13 +570,29 @@ class TestMessages:
 
         assert cast(Any, response.is_closed) is True
 
+    @parametrize
+    def test_pydantic_error_in_create(self, client: Anthropic) -> None:
+        class MyModel(pydantic.BaseModel):
+            name: str
+            age: int
+
+        with pytest.raises(TypeError) as exc_info:
+            client.beta.messages.create(
+                max_tokens=1024,
+                messages=[{"role": "user", "content": "Test"}],
+                model="claude-sonnet-4-5-20250929",
+                output_format=MyModel,  # type: ignore
+            )
+
+        error_message = str(exc_info.value)
+        assert "parse()" in error_message
+
 
 class TestAsyncMessages:
     parametrize = pytest.mark.parametrize(
         "async_client", [False, True, {"http_client": "aiohttp"}], indirect=True, ids=["loose", "strict", "aiohttp"]
     )
 
-    @pytest.mark.skip(reason="prism validates based on the non-beta endpoint")
     @parametrize
     async def test_method_create_overload_1(self, async_client: AsyncAnthropic) -> None:
         message = await async_client.beta.messages.create(
@@ -522,11 +603,10 @@ class TestAsyncMessages:
                     "role": "user",
                 }
             ],
-            model="claude-sonnet-4-5-20250929",
+            model="claude-opus-4-6",
         )
         assert_matches_type(BetaMessage, message, path=["response"])
 
-    @pytest.mark.skip(reason="prism validates based on the non-beta endpoint")
     @parametrize
     async def test_method_create_with_all_params_overload_1(self, async_client: AsyncAnthropic) -> None:
         message = await async_client.beta.messages.create(
@@ -537,14 +617,18 @@ class TestAsyncMessages:
                     "role": "user",
                 }
             ],
-            model="claude-sonnet-4-5-20250929",
+            model="claude-opus-4-6",
+            cache_control={
+                "type": "ephemeral",
+                "ttl": "5m",
+            },
             container={
                 "id": "id",
                 "skills": [
                     {
-                        "skill_id": "x",
+                        "skill_id": "pdf",
                         "type": "anthropic",
-                        "version": "x",
+                        "version": "latest",
                     }
                 ],
             },
@@ -569,6 +653,10 @@ class TestAsyncMessages:
                     }
                 ]
             },
+            diagnostics={"previous_message_id": "previous_message_id"},
+            fallback_credit_token="x",
+            fallbacks="default",
+            inference_geo="inference_geo",
             mcp_servers=[
                 {
                     "name": "name",
@@ -582,7 +670,20 @@ class TestAsyncMessages:
                 }
             ],
             metadata={"user_id": "13803d75-b4b5-4c3e-b2a2-6f21399b021b"},
+            output_config={
+                "effort": "low",
+                "format": {
+                    "schema": {"foo": "bar"},
+                    "type": "json_schema",
+                },
+                "task_budget": {
+                    "total": 1024,
+                    "type": "tokens",
+                    "remaining": 0,
+                },
+            },
             service_tier="auto",
+            speed="standard",
             stop_sequences=["string"],
             stream=False,
             system=[
@@ -595,7 +696,7 @@ class TestAsyncMessages:
                     },
                     "citations": [
                         {
-                            "cited_text": "cited_text",
+                            "cited_text": "The grass is green. The sky is blue.",
                             "document_index": 0,
                             "document_title": "x",
                             "end_char_index": 0,
@@ -607,8 +708,8 @@ class TestAsyncMessages:
             ],
             temperature=1,
             thinking={
-                "budget_tokens": 1024,
-                "type": "enabled",
+                "type": "adaptive",
+                "display": "summarized",
             },
             tool_choice={
                 "type": "auto",
@@ -625,21 +726,26 @@ class TestAsyncMessages:
                         "required": ["location"],
                     },
                     "name": "name",
+                    "allowed_callers": ["direct"],
                     "cache_control": {
                         "type": "ephemeral",
                         "ttl": "5m",
                     },
+                    "defer_loading": True,
                     "description": "Get the current weather in a given location",
+                    "eager_input_streaming": True,
+                    "input_examples": [{"foo": "bar"}],
+                    "strict": True,
                     "type": "custom",
                 }
             ],
             top_k=5,
             top_p=0.7,
-            betas=["string"],
+            betas=["message-batches-2024-09-24"],
+            user_profile_id="anthropic-user-profile-id",
         )
         assert_matches_type(BetaMessage, message, path=["response"])
 
-    @pytest.mark.skip(reason="prism validates based on the non-beta endpoint")
     @parametrize
     async def test_raw_response_create_overload_1(self, async_client: AsyncAnthropic) -> None:
         response = await async_client.beta.messages.with_raw_response.create(
@@ -650,7 +756,7 @@ class TestAsyncMessages:
                     "role": "user",
                 }
             ],
-            model="claude-sonnet-4-5-20250929",
+            model="claude-opus-4-6",
         )
 
         assert response.is_closed is True
@@ -658,7 +764,6 @@ class TestAsyncMessages:
         message = response.parse()
         assert_matches_type(BetaMessage, message, path=["response"])
 
-    @pytest.mark.skip(reason="prism validates based on the non-beta endpoint")
     @parametrize
     async def test_streaming_response_create_overload_1(self, async_client: AsyncAnthropic) -> None:
         async with async_client.beta.messages.with_streaming_response.create(
@@ -669,7 +774,7 @@ class TestAsyncMessages:
                     "role": "user",
                 }
             ],
-            model="claude-sonnet-4-5-20250929",
+            model="claude-opus-4-6",
         ) as response:
             assert not response.is_closed
             assert response.http_request.headers.get("X-Stainless-Lang") == "python"
@@ -679,7 +784,6 @@ class TestAsyncMessages:
 
         assert cast(Any, response.is_closed) is True
 
-    @pytest.mark.skip(reason="prism validates based on the non-beta endpoint")
     @parametrize
     async def test_method_create_overload_2(self, async_client: AsyncAnthropic) -> None:
         message_stream = await async_client.beta.messages.create(
@@ -690,12 +794,11 @@ class TestAsyncMessages:
                     "role": "user",
                 }
             ],
-            model="claude-sonnet-4-5-20250929",
+            model="claude-opus-4-6",
             stream=True,
         )
         await message_stream.response.aclose()
 
-    @pytest.mark.skip(reason="prism validates based on the non-beta endpoint")
     @parametrize
     async def test_method_create_with_all_params_overload_2(self, async_client: AsyncAnthropic) -> None:
         message_stream = await async_client.beta.messages.create(
@@ -706,15 +809,19 @@ class TestAsyncMessages:
                     "role": "user",
                 }
             ],
-            model="claude-sonnet-4-5-20250929",
+            model="claude-opus-4-6",
             stream=True,
+            cache_control={
+                "type": "ephemeral",
+                "ttl": "5m",
+            },
             container={
                 "id": "id",
                 "skills": [
                     {
-                        "skill_id": "x",
+                        "skill_id": "pdf",
                         "type": "anthropic",
-                        "version": "x",
+                        "version": "latest",
                     }
                 ],
             },
@@ -739,6 +846,10 @@ class TestAsyncMessages:
                     }
                 ]
             },
+            diagnostics={"previous_message_id": "previous_message_id"},
+            fallback_credit_token="x",
+            fallbacks="default",
+            inference_geo="inference_geo",
             mcp_servers=[
                 {
                     "name": "name",
@@ -752,7 +863,20 @@ class TestAsyncMessages:
                 }
             ],
             metadata={"user_id": "13803d75-b4b5-4c3e-b2a2-6f21399b021b"},
+            output_config={
+                "effort": "low",
+                "format": {
+                    "schema": {"foo": "bar"},
+                    "type": "json_schema",
+                },
+                "task_budget": {
+                    "total": 1024,
+                    "type": "tokens",
+                    "remaining": 0,
+                },
+            },
             service_tier="auto",
+            speed="standard",
             stop_sequences=["string"],
             system=[
                 {
@@ -764,7 +888,7 @@ class TestAsyncMessages:
                     },
                     "citations": [
                         {
-                            "cited_text": "cited_text",
+                            "cited_text": "The grass is green. The sky is blue.",
                             "document_index": 0,
                             "document_title": "x",
                             "end_char_index": 0,
@@ -776,8 +900,8 @@ class TestAsyncMessages:
             ],
             temperature=1,
             thinking={
-                "budget_tokens": 1024,
-                "type": "enabled",
+                "type": "adaptive",
+                "display": "summarized",
             },
             tool_choice={
                 "type": "auto",
@@ -794,21 +918,26 @@ class TestAsyncMessages:
                         "required": ["location"],
                     },
                     "name": "name",
+                    "allowed_callers": ["direct"],
                     "cache_control": {
                         "type": "ephemeral",
                         "ttl": "5m",
                     },
+                    "defer_loading": True,
                     "description": "Get the current weather in a given location",
+                    "eager_input_streaming": True,
+                    "input_examples": [{"foo": "bar"}],
+                    "strict": True,
                     "type": "custom",
                 }
             ],
             top_k=5,
             top_p=0.7,
-            betas=["string"],
+            betas=["message-batches-2024-09-24"],
+            user_profile_id="anthropic-user-profile-id",
         )
         await message_stream.response.aclose()
 
-    @pytest.mark.skip(reason="prism validates based on the non-beta endpoint")
     @parametrize
     async def test_raw_response_create_overload_2(self, async_client: AsyncAnthropic) -> None:
         response = await async_client.beta.messages.with_raw_response.create(
@@ -819,7 +948,7 @@ class TestAsyncMessages:
                     "role": "user",
                 }
             ],
-            model="claude-sonnet-4-5-20250929",
+            model="claude-opus-4-6",
             stream=True,
         )
 
@@ -827,7 +956,6 @@ class TestAsyncMessages:
         stream = response.parse()
         await stream.close()
 
-    @pytest.mark.skip(reason="prism validates based on the non-beta endpoint")
     @parametrize
     async def test_streaming_response_create_overload_2(self, async_client: AsyncAnthropic) -> None:
         async with async_client.beta.messages.with_streaming_response.create(
@@ -838,7 +966,7 @@ class TestAsyncMessages:
                     "role": "user",
                 }
             ],
-            model="claude-sonnet-4-5-20250929",
+            model="claude-opus-4-6",
             stream=True,
         ) as response:
             assert not response.is_closed
@@ -849,31 +977,33 @@ class TestAsyncMessages:
 
         assert cast(Any, response.is_closed) is True
 
-    @pytest.mark.skip(reason="prism validates based on the non-beta endpoint")
     @parametrize
     async def test_method_count_tokens(self, async_client: AsyncAnthropic) -> None:
         message = await async_client.beta.messages.count_tokens(
             messages=[
                 {
-                    "content": "string",
+                    "content": "Hello, world",
                     "role": "user",
                 }
             ],
-            model="claude-sonnet-4-5",
+            model="claude-opus-4-6",
         )
         assert_matches_type(BetaMessageTokensCount, message, path=["response"])
 
-    @pytest.mark.skip(reason="prism validates based on the non-beta endpoint")
     @parametrize
     async def test_method_count_tokens_with_all_params(self, async_client: AsyncAnthropic) -> None:
         message = await async_client.beta.messages.count_tokens(
             messages=[
                 {
-                    "content": "string",
+                    "content": "Hello, world",
                     "role": "user",
                 }
             ],
-            model="claude-sonnet-4-5",
+            model="claude-opus-4-6",
+            cache_control={
+                "type": "ephemeral",
+                "ttl": "5m",
+            },
             context_management={
                 "edits": [
                     {
@@ -907,6 +1037,19 @@ class TestAsyncMessages:
                     },
                 }
             ],
+            output_config={
+                "effort": "low",
+                "format": {
+                    "schema": {"foo": "bar"},
+                    "type": "json_schema",
+                },
+                "task_budget": {
+                    "total": 1024,
+                    "type": "tokens",
+                    "remaining": 0,
+                },
+            },
+            speed="fast",
             system=[
                 {
                     "text": "Today's date is 2024-06-01.",
@@ -917,7 +1060,7 @@ class TestAsyncMessages:
                     },
                     "citations": [
                         {
-                            "cited_text": "cited_text",
+                            "cited_text": "The grass is green. The sky is blue.",
                             "document_index": 0,
                             "document_title": "x",
                             "end_char_index": 0,
@@ -928,8 +1071,8 @@ class TestAsyncMessages:
                 }
             ],
             thinking={
-                "budget_tokens": 1024,
-                "type": "enabled",
+                "type": "adaptive",
+                "display": "summarized",
             },
             tool_choice={
                 "type": "auto",
@@ -946,29 +1089,34 @@ class TestAsyncMessages:
                         "required": ["location"],
                     },
                     "name": "name",
+                    "allowed_callers": ["direct"],
                     "cache_control": {
                         "type": "ephemeral",
                         "ttl": "5m",
                     },
+                    "defer_loading": True,
                     "description": "Get the current weather in a given location",
+                    "eager_input_streaming": True,
+                    "input_examples": [{"foo": "bar"}],
+                    "strict": True,
                     "type": "custom",
                 }
             ],
             betas=["string"],
+            user_profile_id="anthropic-user-profile-id",
         )
         assert_matches_type(BetaMessageTokensCount, message, path=["response"])
 
-    @pytest.mark.skip(reason="prism validates based on the non-beta endpoint")
     @parametrize
     async def test_raw_response_count_tokens(self, async_client: AsyncAnthropic) -> None:
         response = await async_client.beta.messages.with_raw_response.count_tokens(
             messages=[
                 {
-                    "content": "string",
+                    "content": "Hello, world",
                     "role": "user",
                 }
             ],
-            model="claude-sonnet-4-5",
+            model="claude-opus-4-6",
         )
 
         assert response.is_closed is True
@@ -976,17 +1124,16 @@ class TestAsyncMessages:
         message = response.parse()
         assert_matches_type(BetaMessageTokensCount, message, path=["response"])
 
-    @pytest.mark.skip(reason="prism validates based on the non-beta endpoint")
     @parametrize
     async def test_streaming_response_count_tokens(self, async_client: AsyncAnthropic) -> None:
         async with async_client.beta.messages.with_streaming_response.count_tokens(
             messages=[
                 {
-                    "content": "string",
+                    "content": "Hello, world",
                     "role": "user",
                 }
             ],
-            model="claude-sonnet-4-5",
+            model="claude-opus-4-6",
         ) as response:
             assert not response.is_closed
             assert response.http_request.headers.get("X-Stainless-Lang") == "python"
@@ -995,3 +1142,20 @@ class TestAsyncMessages:
             assert_matches_type(BetaMessageTokensCount, message, path=["response"])
 
         assert cast(Any, response.is_closed) is True
+
+    @parametrize
+    async def test_pydantic_error_in_create(self, async_client: AsyncAnthropic) -> None:
+        class MyModel(pydantic.BaseModel):
+            name: str
+            age: int
+
+        with pytest.raises(TypeError) as exc_info:
+            await async_client.beta.messages.create(
+                max_tokens=1024,
+                messages=[{"role": "user", "content": "Test"}],
+                model="claude-sonnet-4-5-20250929",
+                output_format=MyModel,  # type: ignore
+            )
+
+        error_message = str(exc_info.value)
+        assert "parse()" in error_message
